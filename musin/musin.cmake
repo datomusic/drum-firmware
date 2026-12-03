@@ -140,6 +140,7 @@ macro(musin_setup_audio_target)
 
     target_compile_definitions(musin_audio_impl PRIVATE
         AUDIO_BLOCK_SAMPLES=128
+        PICO_AUDIO_I2S_CLOCK_PINS_SWAPPED=1
     )
 
     # Implementation needs to link against its dependencies to compile

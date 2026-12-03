@@ -11,6 +11,9 @@
 static_assert(PICO_AUDIO_I2S_DATA_IN_PIN + 2 == PICO_AUDIO_I2S_CLOCK_PIN_BASE,
               "audio_i2s_rx.pio requires the data input pin two GPIOs below "
               "the clock pin base");
+static_assert(PICO_AUDIO_I2S_CLOCK_PINS_SWAPPED,
+              "audio_i2s_rx.pio expects LRCLK on the clock pin base and BCLK "
+              "one above it (the audio_i2s_swapped TX pin order)");
 
 #define audio_pio __CONCAT(pio, PICO_AUDIO_I2S_PIO)
 

@@ -5,10 +5,12 @@
 ; Pin mapping is relative to the IN pin base, which must be the data input
 ; pin (codec DOUT). The clock pins must sit two GPIOs above it:
 ;   pin 0: data in
-;   pin 2: BCLK
-;   pin 3: LRCLK
-; This matches the Dato Submarine wiring: data in 21, BCLK 23, LRCLK 24
-; (swapped clock pin order, see PICO_AUDIO_I2S_CLOCK_PINS_SWAPPED).
+;   pin 2: LRCLK
+;   pin 3: BCLK
+; This matches the Dato Submarine wiring: data in 21, LRCLK 23, BCLK 24.
+; That is the order the audio_i2s_swapped TX program drives
+; (PICO_AUDIO_I2S_CLOCK_PINS_SWAPPED=1): its side-set bit 0 (clock pin base)
+; is LRCLK and bit 1 (base + 1) is BCLK.
 ;
 ; Autopush must be enabled with threshold 32, shifting left (MSB first).
 ; Each pushed FIFO word holds:
@@ -24,20 +26,20 @@
 .program audio_i2s_rx
 
 public entry_point:
-    wait 1 pin 3        ; sync to the LRCLK=1 half
-    wait 0 pin 3        ; falling LRCLK edge: a new frame begins
-    wait 1 pin 2        ; skip the I2S one-bit delay slot
+    wait 1 pin 2        ; sync to the LRCLK=1 half
+    wait 0 pin 2        ; falling LRCLK edge: a new frame begins
+    wait 1 pin 3        ; skip the I2S one-bit delay slot
 frame_loop:
     set x, 15
 high_half:
-    wait 0 pin 2
-    wait 1 pin 2
+    wait 0 pin 3
+    wait 1 pin 3
     in pins, 1
     jmp x-- high_half
     set x, 15
 low_half:
-    wait 0 pin 2
-    wait 1 pin 2
+    wait 0 pin 3
+    wait 1 pin 3
     in pins, 1
     jmp x-- low_half
     jmp frame_loop

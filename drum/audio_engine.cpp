@@ -137,29 +137,44 @@ void AudioEngine::deinit() {
 }
 
 void AudioEngine::set_line_in_routing(config::audio::LineInRouting routing) {
-  if (!is_initialized_ || routing == line_in_routing_) {
+  if (!is_initialized_ || routing == requested_line_in_routing_) {
     return;
   }
+  requested_line_in_routing_ = routing;
+  apply_line_in_routing(routing);
+}
 
-  const bool was_off = line_in_routing_ == config::audio::LineInRouting::Off;
-  const bool now_off = routing == config::audio::LineInRouting::Off;
+void AudioEngine::apply_line_in_routing(config::audio::LineInRouting routing) {
+  const bool capture = routing != config::audio::LineInRouting::Off;
 
-  if (was_off && !now_off) {
-    if (!AudioOutput::set_line_in_enabled(true) || !audio_input_.init()) {
+  if (capture && !line_in_capturing_) {
+    line_in_capturing_ = start_line_in_capture();
+    if (!line_in_capturing_) {
       logger_.error("Failed to enable line input");
-      return;
+      routing = config::audio::LineInRouting::Off;
     }
   }
 
   line_in_pre_.set_enabled(routing == config::audio::LineInRouting::PreFx);
   line_in_post_.set_enabled(routing == config::audio::LineInRouting::PostFx);
 
-  if (!was_off && now_off) {
-    audio_input_.deinit();
-    AudioOutput::set_line_in_enabled(false);
+  if (!capture && line_in_capturing_) {
+    stop_line_in_capture();
+    line_in_capturing_ = false;
   }
+}
 
-  line_in_routing_ = routing;
+bool AudioEngine::start_line_in_capture() {
+  if (AudioOutput::set_line_in_enabled(true) && audio_input_.init()) {
+    return true;
+  }
+  AudioOutput::set_line_in_enabled(false);
+  return false;
+}
+
+void AudioEngine::stop_line_in_capture() {
+  audio_input_.deinit();
+  AudioOutput::set_line_in_enabled(false);
 }
 
 void AudioEngine::process() {

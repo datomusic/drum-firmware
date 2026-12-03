@@ -181,11 +181,16 @@ public:
    * Enables or disables the capture path as needed and gates the line input
    * into the mixer (PreFx) or onto the output stage (PostFx). Cheap when the
    * routing is unchanged, so it may be called every main-loop iteration with
-   * the current setting value.
+   * the current setting value. A routing that fails to enable is not retried
+   * until a different routing is requested; line in stays off meanwhile.
    */
   void set_line_in_routing(config::audio::LineInRouting routing);
 
 private:
+  void apply_line_in_routing(config::audio::LineInRouting routing);
+  bool start_line_in_capture();
+  void stop_line_in_capture();
+
   static constexpr size_t LINE_IN_MIXER_CHANNEL = NUM_VOICES;
 
   const SampleRepository &sample_repository_;
@@ -202,8 +207,9 @@ private:
   musin::audio::Lowpass lowpass_;
   musin::audio::Highpass highpass_;
   musin::audio::AudioMixer<2> output_mixer_;
-  config::audio::LineInRouting line_in_routing_ =
+  config::audio::LineInRouting requested_line_in_routing_ =
       config::audio::LineInRouting::Off;
+  bool line_in_capturing_ = false;
 
   // profiler_ member is removed, ProfileSection enum remains for use with the
   // global profiler

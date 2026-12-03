@@ -79,11 +79,10 @@ bool AudioInput::init() {
   channel_config_set_ring(&cfg, true, RING_SIZE_BITS);
 
   // Endless transfer mode (RP2350): the channel keeps writing into the ring
-  // until aborted, so it never needs re-arming.
-  constexpr uint32_t endless_count = DMA_CH0_TRANS_COUNT_MODE_VALUE_ENDLESS
-                                     << DMA_CH0_TRANS_COUNT_MODE_LSB;
+  // until aborted, so it never needs re-arming. The count field must be
+  // non-zero: a channel triggered with a zero count completes immediately.
   dma_channel_configure(dma_channel, &cfg, ring_buffer, &audio_pio->rxf[rx_sm],
-                        endless_count, true);
+                        dma_encode_endless_transfer_count(), true);
 
   read_index = 0;
   pio_sm_set_enabled(audio_pio, static_cast<uint>(rx_sm), true);

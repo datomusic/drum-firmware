@@ -121,35 +121,23 @@ VERIFY_RANGE="0x10000000 0x10202000"
 # firmware has written. The firmware reformats a data partition it cannot
 # mount on boot, which leaves a DRUM without samples whose firmware still
 # verifies; so check after the firmware has booted, not just after flashing.
-# The littlefs metadata in the first two blocks usually settles it; reading
-# the whole partition takes about 9 s more.
-DATA_METADATA_RANGE="0x10202000 0x10204000"
+# Every sample is read back and compared: the littlefs metadata alone can list
+# all samples while the data behind them is gone. Reading the whole partition
+# takes about 9 s.
 DATA_RANGE="0x10202000 0x10602000"
 
-# check_dump <range> <file> — read <range> of the running DRUM and check its
+# check_samples — read the data partition of the running DRUM and check its
 # factory samples. picotool -f reboots the DRUM into BOOTSEL for the read and
-# back into the firmware afterwards. Returns check_factory_samples.py's exit
-# status: 0 OK, 1 missing or wrong, 2 undecided.
-check_dump() {
-    if ! picotool save -r $1 "$2" -f >/dev/null; then
-        echo "    Could not read the data partition."
-        return 1
-    fi
-    uv run --quiet tools/check_factory_samples.py "$2" 2>&1 | sed 's/^/    /'
-    return "${PIPESTATUS[0]}"
-}
-
-# check_samples — check the factory samples of the running DRUM, from the
-# metadata alone when that settles it, else from the whole data partition
+# back into the firmware afterwards.
 check_samples() {
     local dir status
     dir="$(mktemp -d)" || return 1
-    check_dump "$DATA_METADATA_RANGE" "$dir/metadata.bin"
-    status=$?
-    if [ $status -eq 2 ]; then
-        wait_for_boot
-        check_dump "$DATA_RANGE" "$dir/data.bin"
-        status=$?
+    if picotool save -r $DATA_RANGE "$dir/data.bin" -f >/dev/null; then
+        uv run --quiet tools/check_factory_samples.py "$dir/data.bin" 2>&1 | sed 's/^/    /'
+        status=${PIPESTATUS[0]}
+    else
+        echo "    Could not read the data partition."
+        status=1
     fi
     rm -rf "$dir"
     [ $status -eq 0 ]

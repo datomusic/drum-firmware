@@ -14,6 +14,10 @@
 #   running   already-flashed DRUM (USB "Dato DRUM") → verify its firmware
 #             and factory samples; on mismatch, ask whether to reflash
 #
+# The production test page can also ask for a reflash: its Reflash button
+# reboots the DRUM into BOOTSEL, so it shows up as DRUMBOOT and is flashed
+# like a new board, also while this script is asking whether to reflash.
+#
 # So a blank board goes RP2350 → DRUMBOOT → running firmware without any
 # key presses. After each step the script waits for the volume to disappear
 # before looking again, so a board is never handled twice (and a failed
@@ -178,12 +182,32 @@ wait_for_unplug() {
     done
 }
 
-# ask_yes_no <prompt> — single-key prompt, default No
-ask_yes_no() {
+# ask_reflash — single-key prompt whether to reflash, default No. Returns 0
+# for yes, 1 for no, 2 when the DRUM showed up as DRUMBOOT meanwhile: the
+# test page's Reflash button rebooted it into BOOTSEL, and the main loop
+# flashes it from there.
+ask_reflash() {
     local key=""
-    read -s -n 1 -p "$1 [y/N] " key
-    echo "$key"
-    [[ $key == "y" || $key == "Y" ]]
+    echo -n "    Reflash with $DRUM_FIRMWARE_VERSION? [y/N, or Reflash on the test page] "
+    # Without a terminal there is no one to answer (and read would return
+    # at once instead of waiting); macOS's bash 3.2 cannot tell a timeout
+    # from end of input by read's status.
+    if [ ! -t 0 ]; then
+        echo ""
+        return 1
+    fi
+    while true; do
+        if read -s -n 1 -t 1 key; then
+            echo "$key"
+            [[ $key == "y" || $key == "Y" ]]
+            return
+        fi
+        if volume_present "$LABELLED_VOLUME"; then
+            echo ""
+            echo "    Reflash requested from the test page."
+            return 2
+        fi
+    done
 }
 
 # Audible feedback from the factory kit samples, so the operator can work by
@@ -248,11 +272,12 @@ while true; do
             else
                 sound_reflash
                 echo "    !! Factory samples are missing after boot."
-                if ask_yes_no "    Reflash with $DRUM_FIRMWARE_VERSION?"; then
-                    flash_running "Reflashed"
-                else
-                    echo "    Left as is."
-                fi
+                ask_reflash
+                case $? in
+                    0) flash_running "Reflashed" ;;
+                    2) continue ;;
+                    *) echo "    Left as is." ;;
+                esac
             fi
         else
             sound_failed
@@ -280,11 +305,12 @@ while true; do
             sound_ok
         else
             sound_reflash
-            if ask_yes_no "    Reflash with $DRUM_FIRMWARE_VERSION?"; then
-                flash_running "Reflashed"
-            else
-                echo "    Left as is."
-            fi
+            ask_reflash
+            case $? in
+                0) flash_running "Reflashed" ;;
+                2) continue ;;
+                *) echo "    Left as is." ;;
+            esac
         fi
         echo "    Unplug the board to continue."
         wait_for_unplug

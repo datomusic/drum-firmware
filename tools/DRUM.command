@@ -9,16 +9,18 @@
 # Watches for an RP2350 in BOOTSEL mode and acts on its volume label:
 #   RP2350    blank chip  → program the white-label OTP (drum/white-label.json,
 #                           label becomes DRUMBOOT) and reboot it back into BOOTSEL
-#   DRUMBOOT  white-labelled → flash + verify the factory image, then run it
+#   DRUMBOOT  white-labelled → flash + verify the factory image, run it,
+#             then check the factory samples once the firmware has booted
 #   running   already-flashed DRUM (USB "Dato DRUM") → verify its firmware
-#             against the factory image; on mismatch, ask whether to reflash
+#             and factory samples; on mismatch, ask whether to reflash
 #
 # So a blank board goes RP2350 → DRUMBOOT → running firmware without any
 # key presses. After each step the script waits for the volume to disappear
 # before looking again, so a board is never handled twice (and a failed
 # board is not retried until it is unplugged and plugged in again).
 #
-# Requires picotool on PATH (and on Linux, udev rules granting USB access).
+# Requires picotool and uv on PATH (and on Linux, udev rules granting USB
+# access).
 
 # Firmware: the factory image is a GitHub release asset, not tracked in git.
 # The bench setup script (setup.sh / setup-linux.sh in the production-setup
@@ -43,6 +45,8 @@ die() {
 cd "$(dirname "${BASH_SOURCE[0]}")/.." || die "Could not enter $(dirname "${BASH_SOURCE[0]}")/.."
 
 command -v picotool >/dev/null || die "picotool is not installed or not on PATH."
+command -v uv >/dev/null || die "uv is not installed or not on PATH." \
+    "It runs tools/check_factory_samples.py."
 
 [ -f "$FIRMWARE_ENV" ] || die "$FIRMWARE_ENV not found in $(pwd)." \
     "Run the bench setup script to download the latest release."
@@ -111,6 +115,69 @@ wait_for_removal() {
 # partition at runtime (saved sequencer state), so a used board never matches
 # there; compare only the partition table and firmware slots.
 VERIFY_RANGE="0x10000000 0x10202000"
+
+# The data partition itself (4096K, see drum/partition_table.json) is checked
+# by file instead: the factory samples must be there, whatever else the
+# firmware has written. The firmware reformats a data partition it cannot
+# mount on boot, which leaves a DRUM without samples whose firmware still
+# verifies; so check after the firmware has booted, not just after flashing.
+# The littlefs metadata in the first two blocks usually settles it; reading
+# the whole partition takes about 9 s more.
+DATA_METADATA_RANGE="0x10202000 0x10204000"
+DATA_RANGE="0x10202000 0x10602000"
+
+# check_dump <range> <file> — read <range> of the running DRUM and check its
+# factory samples. picotool -f reboots the DRUM into BOOTSEL for the read and
+# back into the firmware afterwards. Returns check_factory_samples.py's exit
+# status: 0 OK, 1 missing or wrong, 2 undecided.
+check_dump() {
+    if ! picotool save -r $1 "$2" -f >/dev/null; then
+        echo "    Could not read the data partition."
+        return 1
+    fi
+    uv run --quiet tools/check_factory_samples.py "$2" 2>&1 | sed 's/^/    /'
+    return "${PIPESTATUS[0]}"
+}
+
+# check_samples — check the factory samples of the running DRUM, from the
+# metadata alone when that settles it, else from the whole data partition
+check_samples() {
+    local dir status
+    dir="$(mktemp -d)" || return 1
+    check_dump "$DATA_METADATA_RANGE" "$dir/metadata.bin"
+    status=$?
+    if [ $status -eq 2 ]; then
+        wait_for_boot
+        check_dump "$DATA_RANGE" "$dir/data.bin"
+        status=$?
+    fi
+    rm -rf "$dir"
+    [ $status -eq 0 ]
+}
+
+# wait_for_boot — wait up to 15 s for the flashed firmware to enumerate, then
+# give it time to mount (or reformat) the data partition: USB comes up first.
+wait_for_boot() {
+    local tries=0
+    until drum_running; do
+        tries=$((tries + 1))
+        [ $tries -ge 15 ] && return 1
+        pause
+    done
+    sleep 2
+}
+
+# flash_running <verb> — reflash a running DRUM and check it again
+flash_running() {
+    if picotool load -f --ignore-partitions -x -v "$FIRMWARE" && wait_for_boot && check_samples; then
+        FLASHED=$((FLASHED + 1))
+        echo "    $1 and verified. Boards done this session: $FLASHED"
+        sound_ok
+    else
+        sound_failed
+        echo "    !! $1 FAILED — set this board aside."
+    fi
+}
 
 # wait_for_unplug — block until no running DRUM has been seen for 3 s. The
 # debounce bridges the reboots picotool -f causes, and the gap between a
@@ -181,36 +248,52 @@ while true; do
         echo "==> DRUMBOOT detected — flashing factory image"
         sleep 1
         if picotool load -f --ignore-partitions -x -v "$FIRMWARE"; then
-            FLASHED=$((FLASHED + 1))
-            echo "    Flashed and verified. Boards done this session: $FLASHED"
-            sound_ok
+            wait_for_removal "$LABELLED_VOLUME"
+            echo "    Flashed. Checking factory samples after boot…"
+            if ! wait_for_boot; then
+                sound_failed
+                echo "    !! The DRUM did not start after flashing — set this board aside."
+            elif check_samples; then
+                FLASHED=$((FLASHED + 1))
+                echo "    Flashed and verified. Boards done this session: $FLASHED"
+                sound_ok
+            else
+                sound_reflash
+                echo "    !! Factory samples are missing after boot."
+                if ask_yes_no "    Reflash with $DRUM_FIRMWARE_VERSION?"; then
+                    flash_running "Reflashed"
+                else
+                    echo "    Left as is."
+                fi
+            fi
         else
             sound_failed
             echo "    !! Flash FAILED — unplug the board and try again."
+            wait_for_removal "$LABELLED_VOLUME"
         fi
-        wait_for_removal "$LABELLED_VOLUME"
         wait_for_unplug
         echo "    Waiting for next board…"
 
     elif drum_running; then
         echo ""
-        echo "==> Flashed DRUM detected — verifying firmware against $DRUM_FIRMWARE_VERSION"
+        echo "==> Flashed DRUM detected — verifying firmware and samples against $DRUM_FIRMWARE_VERSION"
         sleep 1
-        if picotool verify -f -r $VERIFY_RANGE "$FIRMWARE"; then
-            echo "    Firmware matches the factory image."
+        if ! picotool verify -f -r $VERIFY_RANGE "$FIRMWARE"; then
+            echo "    !! Firmware does NOT match the factory image."
+            MISMATCH=1
+        elif ! wait_for_boot || ! check_samples; then
+            echo "    !! Factory samples are missing or wrong."
+            MISMATCH=1
+        else
+            MISMATCH=0
+        fi
+        if [ $MISMATCH -eq 0 ]; then
+            echo "    Firmware and factory samples match the factory image."
             sound_ok
         else
             sound_reflash
-            echo "    !! Firmware does NOT match the factory image."
             if ask_yes_no "    Reflash with $DRUM_FIRMWARE_VERSION?"; then
-                if picotool load -f --ignore-partitions -x -v "$FIRMWARE"; then
-                    FLASHED=$((FLASHED + 1))
-                    echo "    Reflashed and verified. Boards done this session: $FLASHED"
-                    sound_ok
-                else
-                    sound_failed
-                    echo "    !! Reflash FAILED — unplug the board and try again."
-                fi
+                flash_running "Reflashed"
             else
                 echo "    Left as is."
             fi

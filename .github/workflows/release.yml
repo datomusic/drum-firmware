@@ -104,6 +104,9 @@ jobs:
         working-directory: drum
         run: cmake -S . -B build -DPICO_BOARD=dato_submarine && cd build && make -j
 
+      - name: Check that the audio interrupt runs from RAM
+        run: python3 tools/check_isr_ram_residency.py drum/build/drum-*.elf
+
       - name: Get release tag
         id: get_release
         run: |

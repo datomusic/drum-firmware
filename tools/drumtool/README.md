@@ -15,7 +15,7 @@ Comprehensive tool for managing DATO DRUM devices via MIDI, featuring sample tra
 
 ### Prerequisites
 
-- Node.js (version 14 or higher)
+- Node.js (version 18 or higher)
 - Connected DATO DRUM device via USB/MIDI
 
 ### Setup
@@ -58,11 +58,43 @@ node drumtool.js send kick.wav:5 snare.wav:10
 node drumtool.js send kick.wav:0 snare.wav:1 48000 --verbose
 ```
 
+**Download samples from the device:**
+```bash
+node drumtool.js receive 30 kick.wav      # One slot as WAV
+node drumtool.js receive 30 --raw         # One slot as raw 16-bit PCM
+node drumtool.js receive --all backup/    # Every occupied slot
+```
+
 #### Device Management
 
 **Check firmware version:**
 ```bash
 node drumtool.js version
+```
+
+**Check storage usage:**
+```bash
+node drumtool.js storage
+```
+
+**Update firmware over MIDI:**
+```bash
+node drumtool.js flash firmware.uf2
+```
+The device writes the inactive firmware partition and reboots into it. If the
+new firmware crashes within the first seconds, the device returns to the
+previous one.
+
+**Read or change settings:**
+```bash
+node drumtool.js get-setting
+node drumtool.js set-setting midi_channel 1
+```
+
+**Save and restore the sequencer pattern:**
+```bash
+node drumtool.js get-sequencer --json > state.json
+node drumtool.js set-sequencer state.json
 ```
 
 **Format filesystem (⚠️ DESTRUCTIVE):**
@@ -122,7 +154,7 @@ node drumtool.js version
 node drumtool.js format
 node drumtool.js send new-kit/*.wav
 
-# Enter firmware update mode
+# Enter the USB bootloader (for picotool)
 node drumtool.js reboot-bootloader
 ```
 

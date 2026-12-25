@@ -17,7 +17,7 @@ node tools/drumtool/drumtool.js version
 **Expected:** 
 - "Initializing MIDI connection..."
 - "Opened MIDI ports: DRUM" 
-- "Device firmware version: v0.7.0"
+- "Device firmware version: v<major>.<minor>.<patch>" matching the installed firmware
 - Clean exit
 
 ### 3. Format Command Test
@@ -93,20 +93,20 @@ echo "n" | node tools/drumtool/drumtool.js reboot-bootloader
 node tools/drumtool/drumtool.js invalid
 node tools/drumtool/drumtool.js xyz
 ```
-**Expected:** "Error: Unknown command 'invalid'. Use 'send', 'version', 'format', or 'reboot-bootloader'." (fast exit, no MIDI init)
+**Expected:** "Error: Unknown command 'invalid'. Use 'send', 'receive', 'version', ..." followed by the other commands (fast exit, no MIDI init)
 
 ### 6. Send Command Validation Tests
 ```bash
 # No arguments
 node tools/drumtool/drumtool.js send
 ```
-**Expected:** "Error: 'send' command requires at least one file:slot argument." (fast exit)
+**Expected:** "Error: 'send' command requires at least one file argument." (fast exit)
 
 ```bash
-# Invalid format
-node tools/drumtool/drumtool.js send invalidformat
+# Mixed formats
+node tools/drumtool/drumtool.js send kick.wav:0 snare.wav
 ```
-**Expected:** "Error: Invalid format 'invalidformat'. Expected 'file:slot' format." (fast exit)
+**Expected:** "Error: Mixed formats not allowed. Use either 'filename:slot' for all files or just 'filename' for all files." (fast exit)
 
 ```bash
 # Invalid slot number (too high)

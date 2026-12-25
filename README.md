@@ -62,6 +62,23 @@ npm run build
 
 ## Building the Firmware
 
+New to this? [docs/custom-firmware.md](docs/custom-firmware.md) walks through making, flashing and undoing your own firmware.
+
+**Requirements:**
+- CMake, Git, Python 3 and Make or Ninja
+- [Arm GNU Toolchain](https://developer.arm.com/downloads/-/arm-gnu-toolchain-downloads) 14.2.Rel1 or newer (`arm-none-eabi`), on your `PATH`. Flash builds refuse older versions, because those can place audio interrupt code in flash.
+- [picotool](https://github.com/raspberrypi/picotool), only for uploading with `build.sh`
+- The submodules:
+
+```bash
+git submodule update --init --depth 1 lib/etl lib/test/Catch2 \
+  musin/ports/pico/libraries/arduino_midi_library \
+  musin/ports/pico/libraries/Arduino-USBMIDI
+git submodule update --init --recursive --depth 1 \
+  musin/ports/pico/pico-sdk musin/ports/pico/pico-extras \
+  musin/ports/pico/libraries/pico-vfs
+```
+
 The main firmware for the DRUM project is located in the `drum/` directory. To build the firmware, navigate to the `drum/` directory.
 Use `./build.sh` to build and upload firmware with A/B partition support:
 
@@ -71,8 +88,8 @@ Use `./build.sh` to build and upload firmware with A/B partition support:
 
 **Common Options:**
 - `-v, --verbose`: Enable verbose logging
-- `-r, --ram`: Copy to RAM (default) 
-- `-f, --flash`: Build for flash execution
+- `-r, --ram`: Copy to RAM
+- `-f, --flash`: Build for flash execution (default)
 - `-p N, --partition=N`: Upload to partition 0 (Firmware A) or 1 (Firmware B)
 - `-c, --clean`: Remove build directory before building
 - `-n, --no-upload`: Build only, don't upload
@@ -83,7 +100,7 @@ Use `./build.sh` to build and upload firmware with A/B partition support:
 
 **Examples:**
 ```bash
-./build.sh                   # Default: RAM build, auto-upload
+./build.sh                   # Default: flash build, auto-upload
 ./build.sh -v -p 1           # Verbose, upload to Firmware B
 ./build.sh --clean --flash   # Clean flash build
 ```

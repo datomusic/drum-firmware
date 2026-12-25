@@ -22,6 +22,17 @@ generate_version_header(${CMAKE_BINARY_DIR}/generated/version.h)
 
 project(${EXECUTABLE_NAME})
 
+# GCC 13.2 silently leaves AudioMixer::fill_buffer in flash despite its
+# __time_critical_func annotation, so the audio interrupt can fault during a
+# flash erase (see AGENTS.md, "Audio ISR RAM Residency"). 14.2 is the version CI
+# uses. RAM builds do not execute from flash.
+if(NOT PICO_COPY_TO_RAM AND CMAKE_CXX_COMPILER_VERSION VERSION_LESS 14.2)
+  message(FATAL_ERROR
+    "Flash builds need Arm GNU Toolchain 14.2.Rel1 or newer, found "
+    "${CMAKE_CXX_COMPILER_VERSION}. Older versions can place audio interrupt "
+    "code in flash, which causes random reboots. See docs/custom-firmware.md.")
+endif()
+
 add_executable(${EXECUTABLE_NAME}
   main.cpp
   midi_manager.cpp

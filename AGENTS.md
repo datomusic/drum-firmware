@@ -67,7 +67,13 @@ When touching the audio path or `drum/memmap_xip_rodata_in_ram.ld`:
 - Annotate new audio-path code `__time_critical_func`/`__not_in_flash_func`,
   or exclude its translation unit from flash in the linker script (see the
   `pico_audio/audio.cpp.o` and `pico_audio_i2s/audio_i2s.c.o` exclusions).
-- Verify by disassembling the ELF and walking the call graph from the ISR
+- Build flash (XIP) images with GCC 14.2 or newer; CMake refuses older versions.
+  With GCC 13.2 the annotated template member `AudioMixer::fill_buffer` silently
+  ends up in flash.
+- Run `python3 tools/check_isr_ram_residency.py drum/build/drum-*.elf` after
+  building. CI runs it too. It walks the call graph from known roots, so add new
+  function-pointer entry points to `ROOT_PATTERNS`.
+- To verify by hand, disassemble the ELF and walk the call graph from the ISR
   roots (`fill_buffers_from_irq`, `audio_i2s_dma_irq_handler`, buffer-pool and
   connection functions, all `fill_buffer`/`read_samples` implementations): no
   reachable function may have a flash address (`0x10xxxxxx`). A flash-side
@@ -80,6 +86,18 @@ When touching the audio path or `drum/memmap_xip_rodata_in_ram.ld`:
 drum/build.sh [options]  # See README.md for full options
 cd test && ./run_all_tests.sh
 ```
+
+### Flashing & Recovery
+- Never flash, format or reboot a connected device unless the user asked for it.
+- Prefer `node tools/drumtool/drumtool.js flash <file.uf2>`: it writes the
+  inactive partition, and a firmware that crashes within about 5 seconds is
+  reverted. A firmware that runs but breaks USB MIDI is **not** reverted and can
+  then no longer be updated over MIDI. Take extra care with `musin/usb/`,
+  `musin/midi/`, `drum/sysex/`, `drum/firmware_update_buyer.cpp` and the
+  watchdog.
+- Never run `build.sh --white-label` (permanent OTP write), `build.sh
+  --setup-partitions` or `tools/provision` on a finished device.
+- Step-by-step guide for newcomers: `docs/custom-firmware.md`.
 
 ### Git Worktrees & Submodules
 Fresh worktrees do **not** have submodules populated; builds and tests fail with missing CMakeLists.txt or headers until they are initialized. Run this first in any new worktree:
@@ -120,5 +138,5 @@ When creating a worktree for a task (`EnterWorktree`), always pass a descriptive
 Use dependency injection and abstractions to enable comprehensive testing of business logic.
 Always test behaviour. Never test implementation
 
-**[Reference](Reference):** See CONVENTIONS.md for detailed C++/SDK interaction patterns.
+**Reference:** See [CONVENTIONS.md](CONVENTIONS.md) for detailed C++/SDK interaction patterns.
 **Build details:** See README.md and drum/README.md for comprehensive build/MIDI specs.

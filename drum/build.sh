@@ -78,7 +78,7 @@ OPTIONS:
   -h, --help           Show this help
 
 EXAMPLES:
-  $0                          # Default: RAM build, auto-upload
+  $0                          # Default: flash build, auto-upload
   $0 --verbose --partition=1  # Verbose, upload to Firmware B
   $0 --flash --no-upload      # Flash build, no upload
   $0 -f -p 0 -v              # Flash build, upload to Firmware A, verbose

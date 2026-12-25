@@ -6,7 +6,7 @@ TypeScript tool for automating the manufacturing flow of blank RP2350 devices. H
 
 ### System Requirements
 - **Cross-platform** (macOS, Linux, Windows experimental)
-- **Node.js 18+** and **npm** in `$PATH`
+- **Node.js 18+** and **npm** in `$PATH` (`npm run start` needs Node.js 22.6+)
 - **picotool** in `$PATH` for RP2350 operations
 - **TypeScript** for building (installed via npm)
 
@@ -15,9 +15,9 @@ TypeScript tool for automating the manufacturing flow of blank RP2350 devices. H
 - Device should be blank/unprovisioned
 
 ### Required Files
-- Firmware UF2: `tools/provision/drum.uf2` or `drum/build/drum.uf2`
+- Firmware UF2: `tools/provision/drum.uf2` if present, otherwise the latest GitHub release is downloaded, with `drum/build/drum.uf2` as fallback. `build.sh` names its output `drum-<version>.uf2`, so pass a local build with `--firmware-path`.
 - Partition table: `tools/provision/partition_table.uf2` (auto-generated if missing)
-- Factory samples: `support/samples/factory_kit/` directory
+- Factory samples: `samples/factory_kit/` directory
 
 ## Building
 
@@ -35,7 +35,8 @@ This compiles `index.ts` to `dist/index.js` using the project's TypeScript confi
 - `npm run build` - Compile TypeScript to JavaScript
 - `npm run build:watch` - Watch mode for development
 - `npm run clean` - Remove compiled output
-- `npm run start` - Build and run in one command
+- `npm run start` - Run `index.ts` directly, without building
+- `npm run start:compiled` - Build and run in one command
 
 ## Running
 
@@ -45,6 +46,12 @@ This compiles `index.ts` to `dist/index.js` using the project's TypeScript confi
 # From project root
 node tools/provision/dist/index.js
 ```
+
+### Options
+- `--firmware-path <path>` - Use a specific firmware UF2
+- `--local` - Only use a local `drum.uf2`
+- `--download` - Always download the latest release
+- `--json` - See below
 
 ### JSON Logging Mode
 For automation or web service integration:

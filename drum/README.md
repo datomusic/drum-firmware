@@ -58,6 +58,10 @@
 
 ## MIDI Control Change (CC) Assignments
 
+The DRUM sends all of these when a control moves. Incoming CC 9, 15, 16 and 17
+are accepted but do not currently change swing, tempo, random or repeat; the
+other CCs control the sound.
+
 ### Global Controls
 | Control | CC Number | Value Range | Description |
 |---------|-----------|-------------|-------------|
@@ -78,12 +82,9 @@
 | Track 3 Pitch | 23 | 0-127 | ±1 octave (64=no change) |
 | Track 4 Pitch | 24 | 0-127 | ±1 octave (64=no change) |
 
-### Effect Button Pressure Mapping
-| Pressure Level | CC Value | Description |
-|----------------|----------|-------------|
-| Not Pressed | 0 | Effect off |
-| Light Press | 63 | Effect half intensity |
-| Full Press | 127 | Effect full intensity |
+### Effect Buttons
+The random (CC 16) and repeat (CC 17) buttons send their pressure as a
+continuous value from 0 (not pressed) to 127 (full press).
 
 ## Drum Pad MIDI Output
 - **Note On:** Velocity 1-127 based on initial strike pressure
@@ -96,16 +97,12 @@
 
 ### Clock Behavior
 - **Master Mode:** Sends MIDI Clock + Tempo CC 15
-- **Slave Mode:** Follows incoming MIDI Clock (ignores CC 15)
+- **Slave Mode:** Follows incoming MIDI Clock
 - **Auto-Detection:** Switches to slave when external clock detected
 
 ### Transport Commands
-| MIDI Message | Response |
-|--------------|----------|
-| Start (0xFA) | Begin/resume playback from current step |
-| Continue (0xFB) | Begin/resume playback from current step |
-| Stop (0xFC) | Stop playback, maintain step position |
-| Song Position Pointer | Not implemented |
+Incoming Start (0xFA), Continue (0xFB), Stop (0xFC) and Song Position Pointer
+are currently ignored. Use the play button to start and stop the DRUM.
 
 ### Clock Output
 - **24 PPQN** (Pulses Per Quarter Note)
@@ -128,8 +125,8 @@ Use `./build.sh` to build and upload firmware with A/B partition support:
 
 **Common Options:**
 - `-v, --verbose`: Enable verbose logging
-- `-r, --ram`: Copy to RAM (default) 
-- `-f, --flash`: Build for flash execution
+- `-r, --ram`: Copy to RAM
+- `-f, --flash`: Build for flash execution (default)
 - `-p N, --partition=N`: Upload to partition 0 (Firmware A) or 1 (Firmware B)
 - `-c, --clean`: Remove build directory before building
 - `-n, --no-upload`: Build only, don't upload
@@ -140,7 +137,7 @@ Use `./build.sh` to build and upload firmware with A/B partition support:
 
 **Examples:**
 ```bash
-./build.sh                    # Default: RAM build, auto-upload
+./build.sh                    # Default: flash build, auto-upload
 ./build.sh -v -p 1           # Verbose, upload to Firmware B
 ./build.sh --clean --flash   # Clean flash build
 ```
@@ -151,12 +148,15 @@ The DATO DRUM supports custom SysEx commands for advanced operations like file t
 
 ### Message Format
 All custom SysEx messages share the following structure:
-`F0 <Manufacturer ID> <Device ID> <Encoded Command> <Encoded Payload> F7`
+`F0 <Manufacturer ID> <Device ID> <Command> <Payload> F7`
 - **F0**: Standard SysEx Start byte.
 - **Manufacturer ID**: `00 22 01` (Dato Musical Instruments).
 - **Device ID**: `65` (DRUM).
-- **Encoded Command**: A 16-bit command tag, encoded into three 7-bit bytes.
-- **Encoded Payload**: Command-specific data, with each pair of 8-bit bytes encoded into three 7-bit bytes.
+- **Command**: The command tag, a single 7-bit byte.
+- **Payload**: Command-specific data. The encoding depends on the command:
+  - `BeginFileWrite` and `BeginFirmwareUpdate`: each pair of 8-bit bytes becomes one 16-bit little-endian value, sent as three 7-bit bytes, most significant first.
+  - `FileBytes` and `FirmwareBytes`: every 7 data bytes are sent as 8 bytes: the low 7 bits of each, then one byte holding the high bits.
+  - Sequencer state and settings: raw 7-bit bytes.
 - **F7**: Standard SysEx End byte.
 
 A utility tool, `tools/drumtool/drumtool.js`, is provided to handle device communication and sample management (upload and download) using the MIDI Sample Dump Standard (SDS) protocol.
@@ -166,6 +166,7 @@ A utility tool, `tools/drumtool/drumtool.js`, is provided to handle device commu
 |---|---|---|
 | RequestFirmwareVersion | 0x01 | Requests the device's firmware version. The device replies with a SysEx message containing the version (e.g., v0.2.0). |
 | RequestSerialNumber | 0x02 | Requests the device's unique serial number. |
+| RequestStorageInfo | 0x03 | Requests the total and free storage. The device replies with `StorageInfoResponse` (0x04): total bytes, then free bytes, each as four 7-bit bytes (28 bits, most significant first), followed by one zero byte. |
 | RebootBootloader | 0x0B | Reboots the device into its USB bootloader mode for firmware updates. |
 | FormatFilesystem | 0x15 | Erases and formats the internal filesystem. All stored samples and configuration will be lost. |
 
